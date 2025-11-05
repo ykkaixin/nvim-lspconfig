@@ -23,6 +23,41 @@ Neovim provides an interface for all of these features, and the language server 
 
 **These features are not implemented in this repo**, but in Neovim core. See `:help lsp` for more details.
 
+## Important Update for Neovim 0.11+
+
+**⚠️ API Change Notice**
+
+If you're using **Neovim 0.11 or later**, the traditional `require('lspconfig')` API is deprecated in favor of the new `vim.lsp.config` API. See `:help lspconfig-nvim-0.11` for details.
+
+**Migration examples:**
+
+```lua
+-- Old API (deprecated in Neovim 0.11+, will be removed in lspconfig v3.0.0)
+require('lspconfig').pyright.setup{}
+
+-- New API (Neovim 0.11+)
+vim.lsp.enable('pyright')
+-- Or with configuration:
+vim.lsp.config('pyright', {
+  cmd = { 'pyright-langserver', '--stdio' },
+  filetypes = { 'python' },
+  root_markers = { 'pyproject.toml', 'setup.py' },
+  settings = {
+    python = {
+      analysis = {
+        autoSearchPaths = true,
+        useLibraryCodeForTypes = true,
+      }
+    }
+  }
+})
+vim.lsp.enable('pyright')
+```
+
+For **Neovim 0.10 and earlier**, continue using the `require('lspconfig')` API as documented below.
+
+**Note:** `tsserver` has been renamed to `ts_ls`. Update your configurations accordingly.
+
 ## Install
 
 * Requires [Neovim v0.6.1](https://github.com/neovim/neovim/releases/tag/v0.6.1) or [Nightly](https://github.com/neovim/neovim/releases/tag/nightly). Update Neovim and 'lspconfig' before reporting an issue.
@@ -47,6 +82,12 @@ Neovim provides an interface for all of these features, and the language server 
 
 2. Add the language server setup to your init.lua.
 
+    **For Neovim 0.11+:**
+    ```lua
+    vim.lsp.enable('pyright')
+    ```
+
+    **For Neovim 0.10 and earlier:**
     ```lua
     require'lspconfig'.pyright.setup{}
     ```
@@ -57,7 +98,7 @@ Neovim provides an interface for all of these features, and the language server 
     nvim main.py
     ```
 
-4. See [Keybindings and completion](#Keybindings-and-completion) for mapping useful functions and enabling omnifunc completion
+4. See [Suggested configuration](#suggested-configuration) for mapping useful functions and enabling omnifunc completion
 
 For a full list of servers, see [server_configurations.md](doc/server_configurations.md) or `:help lspconfig-server-configurations`. This document contains installation instructions and additional, optional, customization suggestions for each language server. For some servers that are not on your system path (e.g., `jdtls`, `elixirls`), you will be required to manually add `cmd` as an entry in the table passed to `setup`. Most language servers can be installed in less than a minute.
 
@@ -67,19 +108,42 @@ For a full list of servers, see [server_configurations.md](doc/server_configurat
 
 A language server provides IDE-like features through the Language Server Protocol (LSP). Each language typically has one or more language server implementations. For example:
 - **Python**: pyright, pylsp, jedi_language_server
-- **JavaScript/TypeScript**: tsserver, denols
+- **JavaScript/TypeScript**: ts_ls (formerly tsserver), denols
 - **Rust**: rust_analyzer
 - **Go**: gopls
 - **C/C++**: clangd, ccls
 
 ### Basic Usage Pattern
 
+**For Neovim 0.11+:**
+1. **Install** the language server executable (usually via npm, pip, cargo, etc.)
+2. **Enable** it in your `init.lua` using `vim.lsp.enable('SERVER_NAME')`
+3. **Open** a file of the corresponding type
+4. **Use** LSP features through keybindings
+
+**For Neovim 0.10 and earlier:**
 1. **Install** the language server executable (usually via npm, pip, cargo, etc.)
 2. **Configure** it in your `init.lua` using `require'lspconfig'.SERVER_NAME.setup{}`
 3. **Open** a file of the corresponding type
 4. **Use** LSP features through keybindings
 
 ### Common Configuration Options
+
+**For Neovim 0.11+ with `vim.lsp.config()`:**
+
+Configuration is passed to `vim.lsp.config('server_name', { options })`:
+
+- **`cmd`**: Command to launch the server (array)
+- **`filetypes`**: Which filetypes trigger the server (array)
+- **`root_markers`**: Files/directories that indicate project root (array)
+- **`settings`**: Server-specific configuration (table)
+- **`init_options`**: Initialization options sent to the server (table)
+- **`handlers`**: Custom handlers for LSP methods (table)
+- **`capabilities`**: Client capabilities (table)
+
+**Note:** `on_attach` is now handled via the `LspAttach` autocmd event rather than per-server configuration.
+
+**For Neovim 0.10 and earlier with `require('lspconfig').setup{}`:**
 
 Every server's `setup{}` accepts these common options:
 
@@ -94,7 +158,55 @@ Every server's `setup{}` accepts these common options:
 
 ## Suggested configuration
 
-'lspconfig' does not map keybindings or enable completion by default. The following example configuration provides suggested keymaps for the most commonly used language server functions, and manually triggered completion with omnifunc (\<c-x\>\<c-o\>).
+'lspconfig' does not map keybindings or enable completion by default. The following example configurations provide suggested keymaps for the most commonly used language server functions.
+
+### For Neovim 0.11+
+
+```lua
+-- Global diagnostic mappings
+vim.keymap.set('n', '<space>e', vim.diagnostic.open_float)
+vim.keymap.set('n', '[d', vim.diagnostic.goto_prev)
+vim.keymap.set('n', ']d', vim.diagnostic.goto_next)
+vim.keymap.set('n', '<space>q', vim.diagnostic.setloclist)
+
+-- LSP keybindings - set up on LspAttach event
+vim.api.nvim_create_autocmd('LspAttach', {
+  callback = function(args)
+    local bufnr = args.buf
+    local client = vim.lsp.get_client_by_id(args.data.client_id)
+
+    -- Enable completion triggered by <c-x><c-o>
+    vim.bo[bufnr].omnifunc = 'v:lua.vim.lsp.omnifunc'
+
+    -- Buffer local mappings
+    local opts = { buffer = bufnr }
+    vim.keymap.set('n', 'gD', vim.lsp.buf.declaration, opts)
+    vim.keymap.set('n', 'gd', vim.lsp.buf.definition, opts)
+    vim.keymap.set('n', 'K', vim.lsp.buf.hover, opts)
+    vim.keymap.set('n', 'gi', vim.lsp.buf.implementation, opts)
+    vim.keymap.set('n', '<C-k>', vim.lsp.buf.signature_help, opts)
+    vim.keymap.set('n', '<space>wa', vim.lsp.buf.add_workspace_folder, opts)
+    vim.keymap.set('n', '<space>wr', vim.lsp.buf.remove_workspace_folder, opts)
+    vim.keymap.set('n', '<space>wl', function()
+      print(vim.inspect(vim.lsp.buf.list_workspace_folders()))
+    end, opts)
+    vim.keymap.set('n', '<space>D', vim.lsp.buf.type_definition, opts)
+    vim.keymap.set('n', '<space>rn', vim.lsp.buf.rename, opts)
+    vim.keymap.set({ 'n', 'v' }, '<space>ca', vim.lsp.buf.code_action, opts)
+    vim.keymap.set('n', 'gr', vim.lsp.buf.references, opts)
+    vim.keymap.set('n', '<space>f', function()
+      vim.lsp.buf.format { async = true }
+    end, opts)
+  end,
+})
+
+-- Enable language servers
+vim.lsp.enable('pyright')
+vim.lsp.enable('rust_analyzer')
+vim.lsp.enable('ts_ls')
+```
+
+### For Neovim 0.10 and Earlier
 
 Note: **you must pass the defined `on_attach` as an argument to every `setup {}` call** and **the keybindings in `on_attach` only take effect on buffers with an active language server**. 
 
@@ -132,7 +244,7 @@ end
 
 -- Use a loop to conveniently call 'setup' on multiple servers and
 -- map buffer local keybindings when the language server attaches
-local servers = { 'pyright', 'rust_analyzer', 'tsserver' }
+local servers = { 'pyright', 'rust_analyzer', 'ts_ls' }
 for _, lsp in pairs(servers) do
   require('lspconfig')[lsp].setup {
     on_attach = on_attach,
@@ -152,7 +264,7 @@ Manual, triggered completion is provided by neovim's built-in omnifunc. For **au
 
 ```lua
 -- Shared configuration for multiple servers
-local servers = { 'pyright', 'rust_analyzer', 'tsserver', 'gopls' }
+local servers = { 'pyright', 'rust_analyzer', 'ts_ls', 'gopls' }
 local on_attach = function(client, bufnr)
   -- Your keybindings here
 end
@@ -215,7 +327,7 @@ require'lspconfig'.gopls.setup{
 ### Example 4: Conditional server setup
 
 ```lua
--- Only set up tsserver if deno is not in use
+-- Only set up ts_ls if deno is not in use
 local function use_deno()
   return vim.fn.filereadable('deno.json') == 1 or vim.fn.filereadable('deno.jsonc') == 1
 end
@@ -223,7 +335,7 @@ end
 if use_deno() then
   require'lspconfig'.denols.setup{ on_attach = on_attach }
 else
-  require'lspconfig'.tsserver.setup{ on_attach = on_attach }
+  require'lspconfig'.ts_ls.setup{ on_attach = on_attach }
 end
 ```
 
@@ -246,6 +358,143 @@ require'lspconfig'.clangd.setup{
   on_attach = on_attach,
 }
 ``` 
+
+## Migration Guide: Moving to Neovim 0.11+
+
+If you're upgrading to Neovim 0.11 or later, you should migrate to the new `vim.lsp.config` API to avoid deprecation warnings.
+
+### Key Changes
+
+1. **`require('lspconfig').SERVER.setup{}` → `vim.lsp.enable('SERVER')`**
+2. **`tsserver` → `ts_ls`** (server renamed)
+3. **Configuration is now registered via `vim.lsp.config()`**
+
+### Migration Examples
+
+#### Simple Setup (No Custom Configuration)
+
+**Before (Neovim 0.10 and earlier):**
+```lua
+require('lspconfig').pyright.setup{}
+require('lspconfig').rust_analyzer.setup{}
+require('lspconfig').tsserver.setup{}
+```
+
+**After (Neovim 0.11+):**
+```lua
+vim.lsp.enable('pyright')
+vim.lsp.enable('rust_analyzer')
+vim.lsp.enable('ts_ls')  -- Note: tsserver renamed to ts_ls
+```
+
+#### Setup with on_attach and Custom Settings
+
+**Before (Neovim 0.10 and earlier):**
+```lua
+local on_attach = function(client, bufnr)
+  -- Your keybindings
+  vim.keymap.set('n', 'gd', vim.lsp.buf.definition, { buffer = bufnr })
+end
+
+require('lspconfig').pyright.setup{
+  on_attach = on_attach,
+  settings = {
+    python = {
+      analysis = {
+        typeCheckingMode = "strict"
+      }
+    }
+  }
+}
+```
+
+**After (Neovim 0.11+):**
+```lua
+-- Set up on_attach globally or per-server
+vim.api.nvim_create_autocmd('LspAttach', {
+  callback = function(args)
+    local bufnr = args.buf
+    local client = vim.lsp.get_client_by_id(args.data.client_id)
+    -- Your keybindings
+    vim.keymap.set('n', 'gd', vim.lsp.buf.definition, { buffer = bufnr })
+  end,
+})
+
+-- Configure the server
+vim.lsp.config('pyright', {
+  cmd = { 'pyright-langserver', '--stdio' },
+  filetypes = { 'python' },
+  root_markers = { 'pyproject.toml', 'setup.py', '.git' },
+  settings = {
+    python = {
+      analysis = {
+        typeCheckingMode = "strict"
+      }
+    }
+  }
+})
+
+-- Enable the server
+vim.lsp.enable('pyright')
+```
+
+#### Multiple Servers with Shared Configuration
+
+**Before (Neovim 0.10 and earlier):**
+```lua
+local on_attach = function(client, bufnr)
+  -- Shared keybindings
+end
+
+local servers = { 'pyright', 'rust_analyzer', 'ts_ls', 'gopls' }
+for _, lsp in ipairs(servers) do
+  require('lspconfig')[lsp].setup{
+    on_attach = on_attach,
+  }
+end
+```
+
+**After (Neovim 0.11+):**
+```lua
+-- Set up shared on_attach via LspAttach autocmd (shown above)
+
+-- Enable all servers (use default configs from lspconfig)
+local servers = { 'pyright', 'rust_analyzer', 'ts_ls', 'gopls' }
+for _, lsp in ipairs(servers) do
+  vim.lsp.enable(lsp)
+end
+```
+
+### Checking Your Neovim Version
+
+To check which API you should use:
+
+```lua
+if vim.fn.has('nvim-0.11') == 1 then
+  -- Use new API: vim.lsp.enable(), vim.lsp.config()
+  print("Using Neovim 0.11+ API")
+else
+  -- Use old API: require('lspconfig')
+  print("Using legacy lspconfig API")
+end
+```
+
+### Backward Compatibility
+
+The old `require('lspconfig')` API will continue to work in Neovim 0.11 but will show deprecation warnings. It will be completely removed in **nvim-lspconfig v3.0.0**.
+
+For maximum compatibility across Neovim versions, consider:
+
+```lua
+-- Check version and use appropriate API
+if vim.fn.has('nvim-0.11') == 1 then
+  -- New API
+  vim.lsp.enable('pyright')
+else
+  -- Old API
+  require('lspconfig').pyright.setup{}
+end
+```
 
 ## Debugging
 
