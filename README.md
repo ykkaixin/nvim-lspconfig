@@ -61,6 +61,37 @@ Neovim provides an interface for all of these features, and the language server 
 
 For a full list of servers, see [server_configurations.md](doc/server_configurations.md) or `:help lspconfig-server-configurations`. This document contains installation instructions and additional, optional, customization suggestions for each language server. For some servers that are not on your system path (e.g., `jdtls`, `elixirls`), you will be required to manually add `cmd` as an entry in the table passed to `setup`. Most language servers can be installed in less than a minute.
 
+## Usage Guide
+
+### Understanding Language Servers
+
+A language server provides IDE-like features through the Language Server Protocol (LSP). Each language typically has one or more language server implementations. For example:
+- **Python**: pyright, pylsp, jedi_language_server
+- **JavaScript/TypeScript**: tsserver, denols
+- **Rust**: rust_analyzer
+- **Go**: gopls
+- **C/C++**: clangd, ccls
+
+### Basic Usage Pattern
+
+1. **Install** the language server executable (usually via npm, pip, cargo, etc.)
+2. **Configure** it in your `init.lua` using `require'lspconfig'.SERVER_NAME.setup{}`
+3. **Open** a file of the corresponding type
+4. **Use** LSP features through keybindings
+
+### Common Configuration Options
+
+Every server's `setup{}` accepts these common options:
+
+- **`on_attach`**: Function called when LSP attaches to a buffer (set up keybindings here)
+- **`capabilities`**: Client capabilities (important for autocompletion plugins)
+- **`cmd`**: Override the command to launch the server
+- **`filetypes`**: Override which filetypes trigger the server
+- **`root_dir`**: Function to determine project root
+- **`settings`**: Server-specific configuration
+- **`init_options`**: Initialization options sent to the server
+- **`handlers`**: Custom handlers for LSP methods
+
 ## Suggested configuration
 
 'lspconfig' does not map keybindings or enable completion by default. The following example configuration provides suggested keymaps for the most commonly used language server functions, and manually triggered completion with omnifunc (\<c-x\>\<c-o\>).
@@ -113,7 +144,108 @@ for _, lsp in pairs(servers) do
 end
 ```
 
-Manual, triggered completion is provided by neovim's built-in omnifunc. For **auto**completion, a general purpose [autocompletion plugin](https://github.com/neovim/nvim-lspconfig/wiki/Autocompletion) is required. 
+Manual, triggered completion is provided by neovim's built-in omnifunc. For **auto**completion, a general purpose [autocompletion plugin](https://github.com/neovim/nvim-lspconfig/wiki/Autocompletion) is required.
+
+## Advanced Configuration Examples
+
+### Example 1: Multiple language servers with shared config
+
+```lua
+-- Shared configuration for multiple servers
+local servers = { 'pyright', 'rust_analyzer', 'tsserver', 'gopls' }
+local on_attach = function(client, bufnr)
+  -- Your keybindings here
+end
+
+for _, lsp in ipairs(servers) do
+  require('lspconfig')[lsp].setup {
+    on_attach = on_attach,
+    flags = { debounce_text_changes = 150 }
+  }
+end
+```
+
+### Example 2: Server-specific custom settings
+
+```lua
+-- Python with custom settings
+require'lspconfig'.pyright.setup{
+  on_attach = on_attach,
+  settings = {
+    python = {
+      analysis = {
+        typeCheckingMode = "strict",
+        autoSearchPaths = true,
+        useLibraryCodeForTypes = true,
+        diagnosticMode = "workspace",
+      }
+    }
+  }
+}
+
+-- Rust with custom settings
+require'lspconfig'.rust_analyzer.setup{
+  on_attach = on_attach,
+  settings = {
+    ["rust-analyzer"] = {
+      cargo = {
+        allFeatures = true,
+      },
+      checkOnSave = {
+        command = "clippy",
+      },
+    }
+  }
+}
+```
+
+### Example 3: Custom root directory detection
+
+```lua
+local util = require 'lspconfig.util'
+
+require'lspconfig'.gopls.setup{
+  root_dir = function(fname)
+    -- Try to find go.mod first, then fall back to .git
+    return util.root_pattern('go.mod', '.git')(fname) or util.path.dirname(fname)
+  end,
+}
+```
+
+### Example 4: Conditional server setup
+
+```lua
+-- Only set up tsserver if deno is not in use
+local function use_deno()
+  return vim.fn.filereadable('deno.json') == 1 or vim.fn.filereadable('deno.jsonc') == 1
+end
+
+if use_deno() then
+  require'lspconfig'.denols.setup{ on_attach = on_attach }
+else
+  require'lspconfig'.tsserver.setup{ on_attach = on_attach }
+end
+```
+
+### Example 5: Autostart control
+
+```lua
+-- Prevent autostart, only start with :LspStart
+require'lspconfig'.gopls.setup{
+  autostart = false,
+  on_attach = on_attach,
+}
+```
+
+### Example 6: Server with custom command path
+
+```lua
+-- Use a specific path for the language server
+require'lspconfig'.clangd.setup{
+  cmd = { "/usr/local/bin/clangd", "--background-index" },
+  on_attach = on_attach,
+}
+``` 
 
 ## Debugging
 

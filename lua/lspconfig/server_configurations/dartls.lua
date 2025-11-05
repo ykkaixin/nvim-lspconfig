@@ -52,7 +52,61 @@ return {
     description = [[
 https://github.com/dart-lang/sdk/tree/master/pkg/analysis_server/tool/lsp_spec
 
-Language server for dart.
+Language server for Dart programming language.
+
+**Installation:**
+
+The Dart language server is included with the Dart SDK. Install either:
+
+1. **Dart SDK** (standalone):
+   - Download from https://dart.dev/get-dart
+   - Or via package managers:
+     - macOS: `brew install dart`
+     - Linux: `sudo apt install dart` or see https://dart.dev/get-dart
+     - Windows: `choco install dart-sdk`
+
+2. **Flutter SDK** (includes Dart):
+   - Download from https://flutter.dev/docs/get-started/install
+   - The language server will automatically use Flutter's bundled Dart SDK
+
+**Setup:**
+
+The language server will automatically detect your Dart SDK installation. If you have both Flutter and Dart installed, it will prefer Flutter's Dart SDK.
+
+Set the `FLUTTER_SDK` environment variable to explicitly specify a Flutter installation path.
+
+**Configuration:**
+
+The default configuration enables key features:
+- Function call completion
+- TODO highlighting
+- Flutter widget outlines (when using Flutter)
+- Closing labels for widgets
+- Import suggestions from pub packages
+
+**Example with custom settings:**
+
+```lua
+require'lspconfig'.dartls.setup{
+  cmd = { "dart", "language-server", "--protocol=lsp" },
+  init_options = {
+    onlyAnalyzeProjectsWithOpenFiles = true,
+    suggestFromUnimportedLibraries = true,
+    closingLabels = true,
+    outline = true,
+    flutterOutline = true,
+  },
+  settings = {
+    dart = {
+      completeFunctionCalls = true,
+      showTodos = true,
+      enableSdkFormatter = true,
+    }
+  }
+}
+```
+
+**Note:** This server requires a `pubspec.yaml` file in your project root to activate.
 ]],
     default_config = {
       root_dir = [[root_pattern("pubspec.yaml")]],
